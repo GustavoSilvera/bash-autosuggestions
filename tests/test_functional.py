@@ -246,6 +246,40 @@ def t_session_history():
                   "uetoken123" in text)
 
 
+def _word_accept_case(hf, n_words):
+    """Type 'echo', press M-f n_words times, Enter; return the output."""
+    with PtyBash(base_rc(os.path.dirname(hf), hf)) as sh:
+        sh.wait_for_prompt()
+        for ch in "echo":
+            sh.send(ch)
+            time.sleep(0.1)
+        time.sleep(0.3)
+        sh.drain(0.4)
+        for _ in range(n_words):
+            sh.send_key("alt-f")
+            time.sleep(0.4)
+            sh.drain(0.4)
+        sh.send_key("enter")
+        time.sleep(0.4)
+        return sh.drain(0.5).decode("utf-8", "replace")
+
+
+def t_word_accept():
+    """M-f accepts the suggestion one word at a time."""
+    with tempfile.TemporaryDirectory() as d:
+        hf = os.path.join(d, "history")
+        with open(hf, "w") as f:
+            f.write("echo hello world\n")
+        # One M-f accepts exactly one word -> runs 'echo hello'
+        out1 = _word_accept_case(hf, 1)
+        one_word = ("hello" in out1) and ("hello world" not in out1)
+        # Two M-f's build the whole command -> runs 'echo hello world'
+        out2 = _word_accept_case(hf, 2)
+        two_words = "hello world" in out2
+        print("word accept: one M-f accepts one word: ", one_word)
+        print("word accept: two M-f's build full cmd:  ", two_words)
+
+
 if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else "all"
     exps = {
@@ -258,6 +292,7 @@ if __name__ == "__main__":
         "ignore": t_history_ignore,
         "toggle": t_toggle,
         "session": t_session_history,
+        "word_accept": t_word_accept,
     }
     if which == "all":
         fails = 0

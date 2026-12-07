@@ -61,6 +61,17 @@ _BASH_AUTOSUGGEST_LOADED=1
 : "${BASH_AUTOSUGGEST_HISTORY_IGNORE:=}"
 : "${BASH_AUTOSUGGEST_BUFFER_MAX_SIZE:=}"
 
+# Key that accepts the suggestion one word at a time. The default is M-f
+# (readline's forward-word), matching how zsh-autosuggestions hooks the
+# forward-word widget. Set this BEFORE sourcing to use a different key;
+# the value is a readline key spec, e.g. '\ef' for M-f. Note that Tab is
+# deliberately not used here: in bash Tab is completion, and a bind -x
+# handler cannot cleanly fall through to completion when no suggestion is
+# present, so binding Tab would break completion.
+if [[ -z ${BASH_AUTOSUGGEST_WORD_ACCEPT+x} ]]; then
+  BASH_AUTOSUGGEST_WORD_ACCEPT='\ef'
+fi
+
 # ---------------------------------------------------------------------------
 # Internal state
 # ---------------------------------------------------------------------------
@@ -352,6 +363,49 @@ _ba_accept() {
 _ba_accept_forward() { _ba_accept forward; }
 _ba_accept_end()     { _ba_accept end; }
 
+# Accept the suggestion one word at a time (default key: M-f). When there
+# is no suggestion this falls back to emulating forward-word, so the key
+# keeps its usual meaning.
+_ba_accept_word() {
+  local line="$READLINE_LINE" point="$READLINE_POINT"
+  local suggestion=""
+
+  # Partial-accept only when enabled, at end of line, and a suggestion exists.
+  if (( _BA_ENABLED )) && (( point == ${#line} )) && [[ -r "$_BA_STATE" ]]; then
+    suggestion="$(< "$_BA_STATE")"
+  fi
+
+  if [[ -n "$suggestion" && "$suggestion" == "$line"* && \
+        ${#suggestion} -gt ${#line} ]]; then
+    local suffix="${suggestion:${#line}}"
+    local word=""
+    # Leading whitespace + the next non-whitespace run (one "word").
+    if [[ "$suffix" =~ ^([[:space:]]*[^[:space:]]+) ]]; then
+      word="${BASH_REMATCH[1]}"
+    else
+      word="$suffix"   # only whitespace remains: consume it
+    fi
+    READLINE_LINE="$line$word"
+    READLINE_POINT=${#READLINE_LINE}
+    _ba_request        # worker redraws the (now shorter) ghost
+    return 0
+  fi
+
+  # No suggestion: emulate forward-word (skip whitespace, then the word).
+  local len=${#line} p="$point" ch
+  while (( p < len )); do
+    ch="${line:p:1}"
+    [[ "$ch" == [[:space:]] ]] || break
+    p=$(( p + 1 ))
+  done
+  while (( p < len )); do
+    ch="${line:p:1}"
+    [[ "$ch" == [[:space:]] ]] && break
+    p=$(( p + 1 ))
+  done
+  READLINE_POINT="$p"
+}
+
 # ---------------------------------------------------------------------------
 # Key bindings
 # ---------------------------------------------------------------------------
@@ -383,6 +437,8 @@ _ba_bind_keys() {
   bind -x '"\e[F":   _ba_accept_end'
   bind -x '"\eOF":   _ba_accept_end'
   bind -x '"\e[4~":  _ba_accept_end'
+  # Accept one word at a time (default M-f; configurable).
+  bind -x "\"${BASH_AUTOSUGGEST_WORD_ACCEPT}\": _ba_accept_word"
 }
 
 # ---------------------------------------------------------------------------

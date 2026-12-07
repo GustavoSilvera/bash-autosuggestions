@@ -126,7 +126,7 @@ class PtyBash:
             "right": b"\x1b[C",
             "left": b"\x1b[D",
             "end": b"\x1b[F",
-            "alt-f": b"\x06",
+            "alt-f": b"\x1bf",   # M-f = ESC f
             "alt-right": b"\x1b\x1b[C",
             "tab": b"\t",
             "escape": b"\x1b",

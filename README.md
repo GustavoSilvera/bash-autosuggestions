@@ -63,6 +63,7 @@ muted gray after the cursor.
 |-----|--------|
 | <kbd>→</kbd> (Right) | Accept the whole suggestion (when at end of line) |
 | <kbd>End</kbd> | Accept the whole suggestion (when at end of line) |
+| <kbd>M-f</kbd> | Accept the suggestion **one word at a time** |
 | <kbd>Backspace</kbd>, <kbd>Ctrl</kbd>+<kbd>W</kbd>, <kbd>Ctrl</kbd>+<kbd>U</kbd> | Edit; suggestion refreshes |
 | <kbd>Enter</kbd> | Runs your line as-is (see [Limitations](#limitations)) |
 
@@ -86,6 +87,15 @@ Set these **before** sourcing the script:
 | `BASH_AUTOSUGGEST_MIN_LENGTH` | `1` | Minimum characters typed before a suggestion is offered. |
 | `BASH_AUTOSUGGEST_HISTORY_IGNORE` | *(empty)* | Glob pattern; matching history entries are never suggested (e.g. `"cd *"`). |
 | `BASH_AUTOSUGGEST_BUFFER_MAX_SIZE` | *(unset)* | If set, disable suggestions once the line exceeds this many characters. |
+| `BASH_AUTOSUGGEST_WORD_ACCEPT` | `\ef` (M-f) | Readline key spec that accepts the suggestion one word at a time. |
+
+> **Why not Tab for word-accept?** In bash, <kbd>Tab</kbd> is completion,
+> and a `bind -x` handler can't cleanly fall through to completion when
+> there's no suggestion — so binding Tab would break completion. This
+> project hooks the word-accept action to <kbd>M-f</kbd> instead, which is
+> exactly how zsh-autosuggestions does it (it wraps the `forward-word`
+> widget). With no suggestion present, <kbd>M-f</kbd> keeps its normal
+> forward-word behavior.
 
 [sgr]: https://en.wikipedia.org/wiki/ANSI_escape_code#SGR_(Select_Graphic_Rendition)_parameters
 
