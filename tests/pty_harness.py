@@ -77,7 +77,12 @@ class PtyBash:
 
     def _read_once(self, timeout):
         """Read whatever is available; returns new bytes (may be b'')."""
-        r, _, _ = select.select([self.master], [], [], timeout)
+        try:
+            r, _, _ = select.select([self.master], [], [], timeout)
+        except OSError:
+            # master fd already closed
+            self.closed = True
+            return b""
         if not r:
             return b""
         try:
@@ -135,6 +140,24 @@ class PtyBash:
             raise KeyError(f"unknown key: {key}")
         self.send(keys[key])
 
+    def wait_exit(self, timeout=3.0):
+        """Wait for the shell to exit; returns its exit code (or None).
+
+        Drains the pty while polling. This matters on macOS: a child
+        that exits while holding the pty slave can stall in the kernel
+        exit path (ps shows '<exiting>') until the master is read, so a
+        bare proc.wait() can time out even though the child exited. A
+        real terminal emulator always reads the master, so this is a
+        harness-only concern.
+        """
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            self.drain(0.05)
+            rc = self.proc.poll()
+            if rc is not None:
+                return rc
+        return None
+
     def wait_for_prompt(self, timeout=5.0):
         """Wait until the shell is idle at a prompt (quiet period)."""
         deadline = time.time() + timeout
@@ -166,6 +189,13 @@ class PtyBash:
                 pass
             try:
                 os.close(self.master)
+            except Exception:
+                pass
+            # Reap the child. Closing the master also releases a child
+            # stalled in the kernel exit path (see wait_exit), so a
+            # short bounded wait is enough; never let it raise.
+            try:
+                self.proc.wait(timeout=2)
             except Exception:
                 pass
             self.closed = True
